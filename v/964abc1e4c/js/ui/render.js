@@ -1,0 +1,292 @@
+import { ELEMENTS, SLOTS, START_HP, cardOf, chosenTarget } from '../engine/cards.js';
+import { adjacentBonus, armorOf, attackPower, isReady } from '../engine/combat.js';
+import { other } from '../engine/effects.js';
+import { checkAction } from '../engine/rules.js';
+import { CARD_ART, UI_ART } from './art-manifest.js';
+import { elementIcon, emblem } from './emblem.js';
+import { playSound, soundOn } from './sound.js';
+import { ELEMENT_NAME, FOE_NAME, LEVEL_NAME, MY_NAME, fullText } from './text.js';
+/** @import {Element, SideIndex, State, GameEvent} from '../engine/types.js' */
+/** @import {Level} from '../ai/choose.js' */
+
+/** 사람은 항상 0번 자리 */
+export const ME = 0;
+/** @typedef {{tab: Element, selected: string|null, confirmPass: boolean, locked: boolean, message: string}} View */
+
+/** @param {string} html @returns {HTMLElement} */
+function node(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return /** @type {HTMLElement} */ (t.content.firstElementChild);
+}
+/** @param {ParentNode} root @param {string} sel @returns {HTMLElement} */
+const $ = (root, sel) => /** @type {HTMLElement} */ (root.querySelector(sel));
+/** 값이 바뀔 때만 고친다 @param {HTMLElement} el @param {string} text */
+const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+
+/** 문양을 깔고 그림이 있으면 덮는다. 그림을 못 받으면 문양이 남는다. @param {HTMLElement} box @param {string|null} id */
+export function setArt(box, id) {
+  if ((box.dataset.art ?? '') === (id ?? '')) return;
+  box.dataset.art = id ?? '';
+  box.innerHTML = id ? emblem(id) : '';
+  if (!id || !CARD_ART[id]) return;
+  const img = new Image();
+  img.alt = '';
+  img.onerror = () => img.remove();
+  img.src = CARD_ART[id];
+  box.append(img);
+}
+
+const app = () => /** @type {HTMLElement} */ (document.getElementById('app'));
+/** @param {string} src @param {string} cls */
+const uiImg = (src, cls) => `<img class="${cls}" src="${src}" alt="">`;
+
+const soundLabel = () => (soundOn() ? '소리 끄기' : '소리 켜기');
+const soundButton = () => `<button class="btn" data-do="sound">${soundLabel()}</button>`;
+/** 소리 단추의 글자를 지금 상태에 맞춘다 */
+export const refreshSound = () => document.querySelectorAll('[data-do="sound"]').forEach((x) => { x.textContent = soundLabel(); });
+
+/** @param {boolean} canResume */
+export function showTitle(canResume) {
+  app().replaceChildren(node(`<section class="title">
+    ${uiImg(UI_ART.grove, 'grove')}
+    <div class="duo">${uiImg(UI_ART.player, '')}${uiImg(UI_ART.foe, '')}</div>
+    <h1>원소의 결투</h1>
+    <p>소환수와 주문으로 상대의 생명력을<br>먼저 0으로 만드세요</p>
+    <div class="levels">
+      ${canResume ? '<button class="btn main" data-do="resume">이어하기<small>하던 결투로 돌아갑니다</small></button>' : ''}
+      <button class="btn" data-level="easy">쉬움<small>룰을 익히기 좋습니다</small></button>
+      <button class="btn" data-level="normal">보통<small>가끔 실수하는 상대</small></button>
+      <button class="btn" data-level="hard">어려움<small>몇 수 앞을 내다보는 상대</small></button>
+    </div>
+    <div class="extra"><button class="btn" data-do="rules">하는 법</button>${soundButton()}</div>
+  </section>`));
+}
+
+/** 하던 판이 있으면 새 판을 시작하기 전에 한 번 더 묻는다 @param {HTMLElement} button */
+export function askNewGame(button) {
+  button.dataset.sure = '1';
+  put($(button, 'small'), '한 번 더 누르면 하던 판을 지웁니다');
+}
+
+/** @param {SideIndex} side */
+const slotsHtml = (side) => `<div class="slots" data-side="${side}">${Array.from({ length: SLOTS }, (_, i) =>
+  `<button class="slot" data-side="${side}" data-slot="${i}"><div class="art"></div><div class="badges"></div><div class="nums"></div></button>`).join('')}</div>`;
+
+/** 결투 화면의 뼈대를 한 번 만들고, 이후에는 renderBattle이 값만 바꾼다. */
+export function buildBattle() {
+  app().replaceChildren(node(`<section class="battle">
+    <header class="mage foe" data-mage="1">${uiImg(UI_ART.foe, 'face')}
+      <div class="who"><div class="hp"><b></b><div class="bar"><i></i></div></div><div class="chips">${ELEMENTS.map((e) => `<span data-mana="${e}">${elementIcon(e)}<em style="font-style:normal"></em></span>`).join('')}</div></div>
+      <button class="menu" data-do="menu" aria-label="메뉴"><i></i><i></i><i></i></button></header>
+    ${slotsHtml(1)}
+    <div class="info" role="status"><b></b><span></span></div>
+    ${slotsHtml(0)}
+    <div class="mage me" data-mage="0">${uiImg(UI_ART.player, 'face')}
+      <div class="who"><div class="hp"><b></b><div class="bar"><i></i></div></div></div>
+      <button class="btn act" data-do="act"></button></div>
+    <nav class="tabs">${ELEMENTS.map((e) => `<button class="tab" data-tab="${e}" data-el="${e}">${elementIcon(e)}<div><small>${ELEMENT_NAME[e]}</small><b></b></div></button>`).join('')}</nav>
+    <div class="hand">${'<button class="card"><div class="pic"><div class="art"></div><b class="cost"></b></div><div class="name"></div><div class="foot"></div></button>'.repeat(4)}</div>
+  </section>`));
+}
+
+/** 지금 선택한 카드로 누를 수 있는 칸인가 @param {State} s @param {View} v @param {SideIndex} side @param {number} slot */
+export function isTarget(s, v, side, slot) {
+  if (!v.selected || v.locked) return false;
+  const c = cardOf(v.selected);
+  if (c.kind === 'creature') return side === ME && checkAction(s, { type: 'play', side: ME, card: c.id, slot }).ok;
+  return chosenTarget(c) !== null && checkAction(s, { type: 'play', side: ME, card: c.id, target: { side, slot } }).ok;
+}
+/** 대상 없이 바로 쓰는 카드인가 @param {string|null} id */
+export const isInstant = (id) => !!id && cardOf(id).kind === 'spell' && chosenTarget(cardOf(id)) === null;
+
+const SHIELD = '<svg viewBox="0 0 20 22" aria-hidden="true"><path d="M10 1l8 3v6c0 5-3.400 9-8 11-4.600-2-8-6-8-11V4z" fill="currentColor"/></svg>';
+
+/** @param {State} s @param {SideIndex} side @param {number} slot @returns {{cls: string, short: string, full: string}[]} */
+export function statusOf(s, side, slot) {
+  const c = s.sides[side].slots[slot];
+  if (!c) return [];
+  const out = [];
+  if (c.stunned) out.push({ cls: 'stun', short: '기절', full: '기절: 다음 공격을 한 번 쉽니다' });
+  if (side === s.active && !isReady(s, c)) out.push({ cls: 'wait', short: '대기', full: '대기: 다음 내 턴부터 공격합니다' });
+  const armor = armorOf(c);
+  if (armor) out.push({ cls: 'armor', short: SHIELD + armor, full: `보호 ${armor}: 받는 피해가 매번 ${armor} 줄어듭니다` });
+  const adj = adjacentBonus(s, side, slot);
+  if (c.bonus + adj) out.push({ cls: 'buff', short: '+' + (c.bonus + adj), full: `강화 +${c.bonus + adj} (영구 ${c.bonus}, 양옆 ${adj})` });
+  return out;
+}
+
+/** 마지막으로 그린 상태 @type {State|null} */
+let last = null;
+/** @type {View|null} */
+let lastView = null;
+export const shown = () => last;
+/** 연출 중에도 다른 속성의 카드를 볼 수 있게 탭만 바꾼다 @param {Element} tab */
+export function markTab(tab) { if (last && lastView) renderBattle(last, { ...lastView, tab }); }
+
+/** @param {State} s @param {View} v */
+export function renderBattle(s, v) {
+  last = s;
+  lastView = v;
+  const root = $(app(), '.battle');
+  for (const side of /** @type {SideIndex[]} */ ([0, 1])) {
+    const own = s.sides[side];
+    const mage = $(root, `[data-mage="${side}"]`);
+    const hp = Math.max(0, own.hp);
+    put($(mage, '.hp b'), `${hp}/${START_HP}`);
+    $(mage, '.bar i').style.width = (hp / START_HP) * 100 + '%';
+    mage.setAttribute('aria-label', `${side === ME ? MY_NAME : FOE_NAME} 생명력 ${hp}`);
+    for (let i = 0; i < SLOTS; i++) {
+      const el = $(root, `.slot[data-side="${side}"][data-slot="${i}"]`);
+      const c = own.slots[i];
+      const can = isTarget(s, v, side, i);
+      el.classList.toggle('can', can);
+      el.classList.toggle('empty', !c);
+      el.classList.toggle('stunned', !!c?.stunned);
+      setArt($(el, '.art'), c?.card ?? null);
+      const where = `${side === ME ? '내' : '상대'} ${i + 1}번 칸`;
+      if (!c) {
+        el.removeAttribute('data-el');
+        $(el, '.badges').innerHTML = $(el, '.nums').innerHTML = '';
+        el.setAttribute('aria-label', where + ' 비어 있음');
+        continue;
+      }
+      const card = cardOf(c.card);
+      const status = statusOf(s, side, i);
+      el.dataset.el = card.element;
+      const power = attackPower(s, side, i);
+      $(el, '.badges').innerHTML = status.map((x) => `<i class="badge ${x.cls}" style="font-style:normal">${x.short}</i>`).join('');
+      $(el, '.nums').innerHTML = `<b class="atk">${power}</b><b class="life${c.hp < c.maxHp ? ' hurt' : ''}">${Math.max(0, c.hp)}</b>`;
+      el.setAttribute('aria-label', [where, card.name, `공격력 ${power}`, `생명력 ${c.hp}`, ...status.map((x) => x.full)].join(', '));
+    }
+  }
+  for (const e of ELEMENTS) {
+    put($(root, `[data-mana="${e}"] em`), String(s.sides[other(ME)].mana[e]));
+    const tab = $(root, `[data-tab="${e}"]`);
+    put($(tab, 'b'), String(s.sides[ME].mana[e]));
+    tab.classList.toggle('on', v.tab === e);
+    tab.setAttribute('aria-label', `${ELEMENT_NAME[e]} 카드 보기, 마나 ${s.sides[ME].mana[e]}`);
+    tab.setAttribute('aria-pressed', String(v.tab === e));
+  }
+  put($(root, '.info b'), `${s.turn}턴`);
+  put($(root, '.info span'), v.message);
+  const act = $(root, '.act');
+  put(act, isInstant(v.selected) ? '사용' : v.confirmPass ? '정말 넘기기' : '턴 넘기기');
+  act.classList.toggle('warn', v.confirmPass);
+  act.classList.toggle('main', isInstant(v.selected));
+  act.style.opacity = v.locked ? '.45' : '';
+  act.setAttribute('aria-disabled', String(v.locked));
+
+  const ids = s.sides[ME].hand.filter((id) => cardOf(id).element === v.tab);
+  root.querySelectorAll('.card').forEach((x, i) => {
+    const el = /** @type {HTMLElement} */ (x);
+    const id = ids[i];
+    el.style.visibility = id ? '' : 'hidden';
+    if (!id) return;
+    const c = cardOf(id);
+    const afford = s.sides[ME].mana[c.element] >= c.cost;
+    el.classList.toggle('off', !afford);
+    el.classList.toggle('sel', v.selected === id);
+    if (el.dataset.card === id) return;
+    el.dataset.card = id;
+    el.dataset.el = c.element;
+    setArt($(el, '.art'), id);
+    put($(el, '.cost'), String(c.cost));
+    put($(el, '.name'), c.name);
+    $(el, '.foot').innerHTML = c.kind === 'spell' ? '<div class="kind">주문</div>'
+      : `<div class="nums"><b class="atk">${c.attackFromMana ? '마나' : c.attack}</b><b class="life">${c.life}</b></div>`;
+    el.setAttribute('aria-label', [c.name, `${ELEMENT_NAME[c.element]} 비용 ${c.cost}`, ...fullText(c)].join(', '));
+  });
+}
+
+/** @param {string} cls @param {string} html */
+function overlay(cls, html) {
+  closeOverlay(cls);
+  const el = node(`<div class="over ${cls}" role="dialog" aria-modal="true">${html}</div>`);
+  document.body.append(el);
+  return el;
+}
+/** @param {string} [cls] 비우면 모두 닫는다 */
+export function closeOverlay(cls) { document.querySelectorAll(cls ? '.over.' + cls : '.over').forEach((x) => x.remove()); }
+
+/** 사람이 연 창(설명, 메뉴, 하는 법)이 떠 있는가 */
+export const sheetOpen = () => document.querySelector('.over.detail, .over.pause, .over.rules') !== null;
+
+/** @param {string} id @param {string} attack @param {string} life */
+const cardMeta = (id, attack, life) => {
+  const c = cardOf(id);
+  return `<div class="meta"><span>${elementIcon(c.element)}${ELEMENT_NAME[c.element]}</span><span>비용 ${c.cost}</span>${c.kind === 'spell' ? '<span>주문</span>' : `<span>공격력 ${attack}</span><span>생명력 ${life}</span>`}</div>`;
+};
+/** 큰 그림과 효과 전문. 필드의 소환수면 현재 상태도 보인다. @param {string} id @param {{s: State, side: SideIndex, slot: number}} [at] */
+export function showDetail(id, at) {
+  const c = cardOf(id);
+  const live = at?.s.sides[at.side].slots[at.slot];
+  const printed = c.attackFromMana ? '마나만큼' : String(c.attack);
+  const power = at && live ? String(attackPower(at.s, at.side, at.slot)) : printed;
+  const attack = live && power !== printed ? `${power} (원래 ${printed})` : printed;
+  const life = live ? `${live.hp}/${live.maxHp}` : String(c.life);
+  const status = at ? statusOf(at.s, at.side, at.slot) : [];
+  const el = overlay('detail', `<div class="sheet" data-el="${c.element}"><div class="big"><div class="art"></div></div><h2>${c.name}</h2>${cardMeta(id, attack, life)}
+    <ul>${fullText(c).map((t) => `<li>${t}</li>`).join('')}</ul>
+    ${status.length ? `<ul class="state">${status.map((x) => `<li>${x.full}</li>`).join('')}</ul>` : ''}
+    <button class="btn" data-do="close">닫기</button></div>`);
+  setArt($(el, '.art'), id);
+}
+/** 상대가 쓴 카드를 잠깐 보여 준다 @param {string} id */
+export function showPlayed(id) {
+  const c = cardOf(id);
+  const el = overlay('played', `<div class="sheet" data-el="${c.element}"><p class="who">상대가 카드를 썼습니다</p><div class="big"><div class="art"></div></div><h2>${c.name}</h2>
+    <ul>${fullText(c).map((t) => `<li>${t}</li>`).join('')}</ul></div>`);
+  setArt($(el, '.art'), id);
+}
+/** @param {State} s @param {Level} level @param {number} seed */
+export function showResult(s, level, seed) {
+  const w = s.result?.winner;
+  playSound(w === null ? 'draw' : w === ME ? 'win' : 'lose');
+  overlay('end', `<div class="sheet"><h2 class="result">${w === null ? '무승부' : w === ME ? '승리!' : '패배'}</h2>
+    <p>${s.result?.reason === 'limit' ? '100턴이 지나 남은 생명력으로 판정했습니다' : w === ME ? '상대의 생명력이 다했습니다' : '내 생명력이 다했습니다'}</p>
+    <div class="meta"><span>난이도 ${LEVEL_NAME[level]}</span><span>${s.turn}턴</span><span>판 번호 ${seed}</span></div>
+    <button class="btn main" data-do="again">재대결</button><button class="btn" data-do="title">난이도 바꾸기</button></div>`);
+}
+export function showMenu() {
+  overlay('pause', `<div class="sheet"><h2>메뉴</h2><button class="btn main" data-do="close">계속하기</button><button class="btn" data-do="rules">하는 법</button>${soundButton()}<button class="btn" data-do="title">처음 화면으로</button></div>`);
+}
+export function showRules() {
+  overlay('rules', `<div class="sheet"><h2>하는 법</h2><ul class="rules">
+    <li>상대의 생명력 60을 먼저 0으로 만들면 이깁니다.</li>
+    <li>불, 물, 바람, 땅, 달 마나가 내 턴마다 1씩 늘어납니다.</li>
+    <li>한 턴에 카드를 한 장 씁니다. 쓴 카드도 마나가 있으면 다음 턴에 또 쓸 수 있습니다.</li>
+    <li>소환수는 내 빈 칸에 놓고, 다음 내 턴부터 자동으로 공격합니다.</li>
+    <li>맞은편에 소환수가 있으면 그 소환수를, 비어 있으면 상대 마법사를 때립니다.</li>
+    <li>카드나 소환수를 길게 누르면 자세한 설명이 나옵니다.</li>
+    <li>51턴부터는 턴마다 점점 큰 피해를 받습니다.</li></ul>
+    <button class="btn main" data-do="close-rules">닫기</button></div>`);
+}
+export function showHint() {
+  hideHint();
+  $(app(), '.battle').append(node('<div class="hint" role="note">카드를 길게 누르면 자세히 볼 수 있어요</div>'));
+}
+export function hideHint() { document.querySelector('.hint')?.remove(); }
+
+/** 사건 하나의 짧은 표시 @param {GameEvent} e */
+export function playFx(e) {
+  const at = e.slot === null || e.slot === undefined ? `[data-mage="${e.side}"]` : `.slot[data-side="${e.side}"][data-slot="${e.slot}"]`;
+  const el = /** @type {HTMLElement|null} */ (document.querySelector('.battle ' + at));
+  if (!el) return;
+  /** @param {string} cls */
+  const flash = (cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); setTimeout(() => el.classList.remove(cls), 320); };
+  /** @param {string} cls @param {string} text */
+  const float = (cls, text) => { const f = node(`<div class="float ${cls}">${text}</div>`); el.append(f); setTimeout(() => f.remove(), 800); };
+  switch (e.type) {
+    case 'attack': flash(e.side === ME ? 'up' : 'down'); break;
+    case 'damage': flash('hit'); float('damage', e.amount ? '-' + e.amount : '막음'); break;
+    case 'heal': if (e.amount) float('heal', '+' + e.amount); break;
+    case 'buff': float('buff', '공격 +' + e.amount); break;
+    case 'stun': float('stun', '기절'); break;
+    case 'stunEnd': float('stun', '쉬는 중'); break;
+    case 'summon': flash('born'); break;
+    case 'mana': if (e.source === 'effect') float('mana', '마나 +' + e.amount); break;
+  }
+}
+/** @param {string[]} ids */
+export function preload(ids) { for (const id of new Set(ids)) if (CARD_ART[id]) new Image().src = CARD_ART[id]; }
