@@ -7,6 +7,7 @@ import { cancel, play, skip } from './animate.js';
 import { listen } from './input.js';
 import * as screen from './render.js';
 import { clearGame, hintSeen, loadGame, markHint, saveGame } from './save.js';
+import { playSound, toggleChannel, wakeSound } from './sound.js';
 import { reasonText, shortText } from './text.js';
 /** @import {Action, Element as Mana, SideIndex, State, GameEvent} from '../engine/types.js' */
 /** @import {Level} from '../ai/choose.js' */
@@ -99,6 +100,7 @@ function commit(action) {
 function act(action) {
   if (!game) return;
   const check = checkAction(game.state, action);
+  if (!check.ok) playSound('deny');
   if (!check.ok) return say(reasonText(check.reason, game.state, action));
   void run(commit(action));
 }
@@ -121,9 +123,11 @@ function select(id) {
     /** @type {Action} */
     const probe = { type: 'play', side: ME, card: id, slot: 0 };
     const { reason } = checkAction(s, probe);
+    playSound('deny');
     return say(reason ? reasonText(reason, s, probe) : '지금은 쓸 수 없습니다');
   }
   view.selected = id;
+  playSound('select');
   say(shortText(c));
 }
 
@@ -143,6 +147,7 @@ function tap(el) {
   if (what === 'resume') return resume();
   if (what === 'rules') return screen.showRules();
   if (what === 'close-rules') return screen.closeOverlay('rules');
+  if (what === 'sound' || what === 'music') { toggleChannel(what); return screen.refreshChannel(what); }
   if (what === 'menu') return screen.showMenu();
   if (what === 'title') return title();
   if (what === 'again' && game) return start(game.level);
@@ -199,6 +204,7 @@ function hold(el) {
 listen({
   tap, hold,
   any() {
+    wakeSound();
     if (document.querySelector('.hint')) { screen.hideHint(); markHint(); }
     if (view.locked && game && !screen.sheetOpen()) skip();
   },

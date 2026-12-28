@@ -33,3 +33,8 @@ export function loadGame() {
 }
 export const hintSeen = () => read(KEY + '-hint') === '1';
 export const markHint = () => write(KEY + '-hint', '1');
+/** @typedef {'sound'|'music'} Channel */
+/** @param {Channel} c */
+export const channelSaved = (c) => read(`${KEY}-${c}`) !== 'off';
+/** @param {Channel} c @param {boolean} on */
+export const saveChannel = (c, on) => write(`${KEY}-${c}`, on ? 'on' : 'off');

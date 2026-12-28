@@ -4,9 +4,11 @@ import { other } from '../engine/effects.js';
 import { checkAction } from '../engine/rules.js';
 import { CARD_ART, UI_ART } from './art-manifest.js';
 import { elementIcon, emblem } from './emblem.js';
+import { channelOn, playSound } from './sound.js';
 import { ELEMENT_NAME, FOE_NAME, LEVEL_NAME, MY_NAME, fullText } from './text.js';
 /** @import {Element, SideIndex, State, GameEvent} from '../engine/types.js' */
 /** @import {Level} from '../ai/choose.js' */
+/** @import {Channel} from './save.js' */
 
 /** 사람은 항상 0번 자리 */
 export const ME = 0;
@@ -40,6 +42,12 @@ const app = () => /** @type {HTMLElement} */ (document.getElementById('app'));
 /** @param {string} src @param {string} cls */
 const uiImg = (src, cls) => `<img class="${cls}" src="${src}" alt="">`;
 
+/** @param {Channel} c */
+const channelLabel = (c) => `${c === 'sound' ? '효과음' : '음악'} ${channelOn(c) ? '끄기' : '켜기'}`;
+const soundButtons = () => /** @type {Channel[]} */ (['music', 'sound']).map((c) => `<button class="btn" data-do="${c}">${channelLabel(c)}</button>`).join('');
+/** 음악과 효과음 단추의 글자를 지금 상태에 맞춘다 @param {Channel} c */
+export const refreshChannel = (c) => document.querySelectorAll(`[data-do="${c}"]`).forEach((x) => { x.textContent = channelLabel(c); });
+
 /** @param {boolean} canResume */
 export function showTitle(canResume) {
   app().replaceChildren(node(`<section class="title">
@@ -53,7 +61,7 @@ export function showTitle(canResume) {
       <button class="btn" data-level="normal">보통<small>가끔 실수하는 상대</small></button>
       <button class="btn" data-level="hard">어려움<small>몇 수 앞을 내다보는 상대</small></button>
     </div>
-    <button class="btn" data-do="rules">하는 법</button>
+    <div class="extra"><button class="btn" data-do="rules">하는 법</button>${soundButtons()}</div>
   </section>`));
 }
 
@@ -236,13 +244,14 @@ export function showPlayed(id) {
 /** @param {State} s @param {Level} level @param {number} seed */
 export function showResult(s, level, seed) {
   const w = s.result?.winner;
+  playSound(w === null ? 'draw' : w === ME ? 'win' : 'lose');
   overlay('end', `<div class="sheet"><h2 class="result">${w === null ? '무승부' : w === ME ? '승리!' : '패배'}</h2>
     <p>${s.result?.reason === 'limit' ? '100턴이 지나 남은 생명력으로 판정했습니다' : w === ME ? '상대의 생명력이 다했습니다' : '내 생명력이 다했습니다'}</p>
     <div class="meta"><span>난이도 ${LEVEL_NAME[level]}</span><span>${s.turn}턴</span><span>판 번호 ${seed}</span></div>
     <button class="btn main" data-do="again">재대결</button><button class="btn" data-do="title">난이도 바꾸기</button></div>`);
 }
 export function showMenu() {
-  overlay('pause', `<div class="sheet"><h2>메뉴</h2><button class="btn main" data-do="close">계속하기</button><button class="btn" data-do="rules">하는 법</button><button class="btn" data-do="title">처음 화면으로</button></div>`);
+  overlay('pause', `<div class="sheet"><h2>메뉴</h2><button class="btn main" data-do="close">계속하기</button><button class="btn" data-do="rules">하는 법</button><div class="pair">${soundButtons()}</div><button class="btn" data-do="title">처음 화면으로</button></div>`);
 }
 export function showRules() {
   overlay('rules', `<div class="sheet"><h2>하는 법</h2><ul class="rules">

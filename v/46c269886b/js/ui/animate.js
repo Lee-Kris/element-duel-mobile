@@ -1,5 +1,6 @@
 import { cardOf } from '../engine/cards.js';
 import { ME, closeOverlay, playFx, renderBattle, sheetOpen, showPlayed } from './render.js';
+import { eventSound } from './sound.js';
 /** @import {GameEvent} from '../engine/types.js' */
 /** @import {View} from './render.js' */
 
@@ -44,6 +45,7 @@ export async function play(events, v) {
     if (e.type === 'pass') v.message = e.side === ME ? '턴을 넘겼습니다' : '상대가 턴을 넘겼습니다';
     if (e.type === 'cardPlayed') v.message = `${e.side === ME ? '내' : '상대의'} ${cardOf(e.card ?? '').name}`;
     if (e.snap) renderBattle(e.snap, v);
+    for (const x of group) eventSound(x, ME);
     const foeAct = e.side !== ME && (e.type === 'cardPlayed' || e.type === 'pass');
     if (foeAct) {
       if (e.type === 'cardPlayed') { showing = true; showPlayed(e.card ?? ''); }
