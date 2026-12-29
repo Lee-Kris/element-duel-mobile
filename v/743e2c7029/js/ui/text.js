@@ -1,24 +1,28 @@
 import { cardOf } from '../engine/cards.js';
-/** @import {Card, Effect, Element, Reason, Target, Amount, State, Action} from '../engine/types.js' */
+/** @import {Card, Effect, Element, Job, Reason, Target, Amount, State, Action} from '../engine/types.js' */
 /** @import {Level} from '../ai/choose.js' */
 
 /** @type {Record<Element, string>} */
-export const ELEMENT_NAME = { fire: '불', water: '물', wind: '바람', earth: '땅', moon: '달' };
+export const ELEMENT_NAME = { fire: '불', water: '물', wind: '바람', earth: '땅', moon: '달', flower: '꽃', song: '소리', star: '별' };
+/** @type {Record<Job, string>} */
+export const JOB_NAME = { moon: '달의 파수꾼', flower: '꽃의 정원사', song: '소리의 악사', star: '별의 항해사' };
+/** @type {Record<Job, string>} */
+export const JOB_ABOUT = {
+  moon: '기습과 기절로 상대를 흔드는 직업', flower: '천천히 자라며 회복하는 직업', song: '아군을 강화하며 함께 싸우는 직업', star: '마나를 모았다가 크게 터뜨리는 직업',
+};
 /** @type {Record<Level, string>} */
 export const LEVEL_NAME = { easy: '쉬움', normal: '보통', hard: '어려움' };
-export const FOE_NAME = '달빛의 수호자';
-export const MY_NAME = '숲의 방랑자';
 
 /** @type {Record<Target, string>} */
 const WHO = {
   chosenEnemy: '선택한 적 소환수', chosenAlly: '선택한 아군 소환수', oppositeEnemy: '맞은편 적 소환수',
   allEnemies: '모든 적 소환수', allAllies: '모든 아군 소환수', otherAllies: '자신을 뺀 모든 아군 소환수',
-  enemyMage: '상대 마법사', selfMage: '내 마법사',
+  enemyMage: '상대 마법사', selfMage: '내 마법사', self: '자신',
 };
 /** @type {Record<Target, string>} */
 const SHORT = {
   chosenEnemy: '적 하나', chosenAlly: '아군 하나', oppositeEnemy: '맞은편', allEnemies: '적 전체',
-  allAllies: '아군 전체', otherAllies: '다른 아군', enemyMage: '상대', selfMage: '나',
+  allAllies: '아군 전체', otherAllies: '다른 아군', enemyMage: '상대', selfMage: '나', self: '자신',
 };
 
 /** @param {Amount|undefined} a */

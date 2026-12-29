@@ -1,15 +1,19 @@
-/** @import {Card, Effect, Element, Mana, Amount, Target} from './types.js' */
+/** @import {Basic, Card, Effect, Element, Job, Mana, Amount, Target} from './types.js' */
 
-/** @type {Element[]} */
-export const ELEMENTS = ['fire', 'water', 'wind', 'earth', 'moon'];
+/** @type {Basic[]} */
+export const BASICS = ['fire', 'water', 'wind', 'earth'];
+/** @type {Job[]} */
+export const JOBS = ['moon', 'flower', 'song', 'star'];
+/** 직업마다 쓰는 다섯 속성 @type {Record<Job, Element[]>} */
+export const SCHOOL = { moon: [...BASICS, 'moon'], flower: [...BASICS, 'flower'], song: [...BASICS, 'song'], star: [...BASICS, 'star'] };
 export const START_HP = 60;
 export const SLOTS = 6;
 export const FATIGUE_TURN = 51;
 export const LAST_TURN = 100;
 /** @type {Mana} */
-export const START_MANA = { fire: 2, water: 2, wind: 2, earth: 2, moon: 1 };
+export const START_MANA = { fire: 2, water: 2, wind: 2, earth: 2, moon: 1, flower: 1, song: 1, star: 1 };
 /** 후공이 더 받는 시작 마나 @type {Mana} */
-export const HANDICAP = { fire: 1, water: 1, wind: 1, earth: 1, moon: 0 };
+export const HANDICAP = { fire: 1, water: 1, wind: 1, earth: 1, moon: 0, flower: 0, song: 0, star: 0 };
 
 /** @param {Target} target @param {Amount} amount @returns {Effect} */
 const dmg = (target, amount) => ({ when: 'onPlay', op: 'damage', target, amount });
@@ -82,6 +86,33 @@ export const CARDS = [
   spell('moon', 6, '월식의 일격', dmg('chosenEnemy', 14), heal('selfMage', 5)),
   creature('moon', 7, '보름달 늑대', 8, 28, { effects: [buff('otherAllies', 1)] }),
   spell('moon', 8, '그믐의 장막', dmg('allEnemies', 6), stun('allEnemies')),
+
+  creature('flower', 1, '새싹 요정', 2, 8, { effects: [eachTurn(buff('self', 1))] }),
+  spell('flower', 2, '꽃가루 바람', heal('selfMage', 6), heal('allAllies', 4)),
+  creature('flower', 3, '꿀벌 정찰병', 4, 11, { swift: true }),
+  creature('flower', 4, '장미 고슴도치', 4, 13, { armor: 2 }),
+  spell('flower', 5, '봄비의 축복', heal('allAllies', 5), buff('allAllies', 2)),
+  creature('flower', 6, '해바라기 거인', 4, 28, { effects: [eachTurn(buff('self', 2))] }),
+  spell('flower', 7, '만개의 폭풍', dmg('allEnemies', 7), heal('selfMage', 5)),
+  creature('flower', 8, '천년 벚나무 수호자', 7, 38, { effects: [eachTurn(heal('allAllies', 3))] }),
+
+  creature('song', 1, '귀뚜라미 연주자', 3, 7),
+  spell('song', 2, '첫 북소리', buff('allAllies', 1)),
+  creature('song', 3, '은방울 종달새', 2, 11, { adjacentAttack: 2 }),
+  spell('song', 4, '깊은 자장가', dmg('chosenEnemy', 8), stun('chosenEnemy')),
+  creature('song', 5, '하프 두루미', 4, 18, { effects: [eachTurn(heal('allAllies', 2))] }),
+  creature('song', 6, '천둥북 코뿔소', 5, 22, { effects: [dmg('allEnemies', 3)] }),
+  spell('song', 7, '끝없는 합창', buff('allAllies', 3)),
+  creature('song', 8, '숲의 지휘자', 6, 30, { effects: [buff('otherAllies', 1), stun('allEnemies')] }),
+
+  creature('star', 1, '별가루 다람쥐', 2, 8, { effects: [eachTurn(mana(['star'], 1))] }),
+  spell('star', 2, '길잡이 별', mana(['star'], 3), mana(BASICS, 1)),
+  creature('star', 3, '나침반 거북', 4, 17),
+  spell('star', 4, '별그물', dmg('chosenEnemy', 9), stun('chosenEnemy')),
+  creature('star', 5, '은하수 가오리', 4, 21, { effects: [eachTurn(dmg('enemyMage', 3))] }),
+  creature('star', 6, '혜성 토끼', 7, 19, { swift: true }),
+  spell('star', 7, '떨어지는 별', dmg('enemyMage', { mana: 'star', coef: 1, add: 10 })),
+  creature('star', 8, '별자리 용', 0, 40, { attackFromMana: true }),
 ];
 
 /** @type {Map<string, Card>} */
@@ -101,3 +132,10 @@ export function chosenTarget(card) {
   }
   return null;
 }
+
+/** 룰 데이터의 지문. 친구 대전에서 양쪽과 서버가 같은 카드를 쓰는지 확인한다 */
+export const RULES = (() => {
+  let h = 2166136261;
+  for (const ch of JSON.stringify([CARDS, START_MANA, HANDICAP, START_HP, SLOTS, FATIGUE_TURN, LAST_TURN])) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return h.toString(36);
+})();

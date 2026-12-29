@@ -1,10 +1,12 @@
 // 여러 모듈이 함께 쓰는 형식 정의. 실행되는 코드는 없다.
 
-/** @typedef {'fire'|'water'|'wind'|'earth'|'moon'} Element */
+/** @typedef {'fire'|'water'|'wind'|'earth'} Basic */
+/** 직업. 다섯 번째 속성 자리를 채운다 @typedef {'moon'|'flower'|'song'|'star'} Job */
+/** @typedef {Basic|Job} Element */
 /** @typedef {0|1} SideIndex */
-/** @typedef {Record<Element, number>} Mana */
+/** 한쪽은 기본 네 속성과 자기 직업의 마나만 가진다 @typedef {Record<Element, number>} Mana */
 /** @typedef {number | {mana: Element, coef: 1|0.5, add: number}} Amount */
-/** @typedef {'chosenEnemy'|'chosenAlly'|'oppositeEnemy'|'allEnemies'|'allAllies'|'otherAllies'|'enemyMage'|'selfMage'} Target */
+/** @typedef {'chosenEnemy'|'chosenAlly'|'oppositeEnemy'|'allEnemies'|'allAllies'|'otherAllies'|'enemyMage'|'selfMage'|'self'} Target */
 /**
  * @typedef {Object} Effect
  * @property {'onPlay'|'onTurnStart'} when
@@ -40,6 +42,7 @@
  */
 /**
  * @typedef {Object} Side
+ * @property {Job} job
  * @property {number} hp
  * @property {Mana} mana
  * @property {string[]} hand
@@ -47,7 +50,7 @@
  * @property {number} fatigue
  * @property {(Creature|null)[]} slots
  */
-/** @typedef {{winner: SideIndex|null, reason: 'hp'|'limit'}} Result */
+/** @typedef {{winner: SideIndex|null, reason: 'hp'|'limit'|'left'}} Result */
 /**
  * @typedef {Object} State
  * @property {number} v

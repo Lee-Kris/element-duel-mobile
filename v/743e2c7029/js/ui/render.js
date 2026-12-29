@@ -1,14 +1,15 @@
-import { ELEMENTS, SLOTS, START_HP, cardOf, chosenTarget } from '../engine/cards.js';
+import { JOBS, SCHOOL, SLOTS, START_HP, cardOf, chosenTarget } from '../engine/cards.js';
 import { adjacentBonus, armorOf, attackPower, isReady } from '../engine/combat.js';
 import { other } from '../engine/effects.js';
 import { checkAction } from '../engine/rules.js';
 import { CARD_ART, UI_ART } from './art-manifest.js';
 import { elementIcon, emblem } from './emblem.js';
+import { LEVELS } from './save.js';
 import { channelOn, playSound } from './sound.js';
-import { ELEMENT_NAME, FOE_NAME, LEVEL_NAME, MY_NAME, fullText } from './text.js';
-/** @import {Element, SideIndex, State, GameEvent} from '../engine/types.js' */
+import { ELEMENT_NAME, JOB_ABOUT, JOB_NAME, LEVEL_NAME, fullText } from './text.js';
+/** @import {Element, Job, SideIndex, State, GameEvent} from '../engine/types.js' */
 /** @import {Level} from '../ai/choose.js' */
-/** @import {Channel} from './save.js' */
+/** @import {Channel, Pick} from './save.js' */
 
 /** 사람은 항상 0번 자리 */
 export const ME = 0;
@@ -48,21 +49,65 @@ const soundButtons = () => /** @type {Channel[]} */ (['music', 'sound']).map((c)
 /** 음악과 효과음 단추의 글자를 지금 상태에 맞춘다 @param {Channel} c */
 export const refreshChannel = (c) => document.querySelectorAll(`[data-do="${c}"]`).forEach((x) => { x.textContent = channelLabel(c); });
 
-/** @param {boolean} canResume */
-export function showTitle(canResume) {
-  app().replaceChildren(node(`<section class="title">
-    ${uiImg(UI_ART.grove, 'grove')}
-    <div class="duo">${uiImg(UI_ART.player, '')}${uiImg(UI_ART.foe, '')}</div>
-    <h1>원소의 결투</h1>
-    <p>소환수와 주문으로 상대의 생명력을<br>먼저 0으로 만드세요</p>
-    <div class="levels">
-      ${canResume ? '<button class="btn main" data-do="resume">이어하기<small>하던 결투로 돌아갑니다</small></button>' : ''}
-      <button class="btn" data-level="easy">쉬움<small>룰을 익히기 좋습니다</small></button>
-      <button class="btn" data-level="normal">보통<small>가끔 실수하는 상대</small></button>
-      <button class="btn" data-level="hard">어려움<small>몇 수 앞을 내다보는 상대</small></button>
-    </div>
-    <div class="extra"><button class="btn" data-do="rules">하는 법</button>${soundButtons()}</div>
-  </section>`));
+/** 직업을 대표하는 카드 그림 @type {Record<Job, string>} */
+const FACE = { moon: 'moon7', flower: 'flower6', song: 'song8', star: 'star8' };
+/** @param {Job} on */
+const jobPicker = (on) => `<div class="pick"><h2>내 직업</h2><div class="jobs">${JOBS.map((j) =>
+  `<button class="job${j === on ? ' on' : ''}" data-job="${j}" data-el="${j}" aria-pressed="${j === on}"><div class="face"><div class="art"></div></div><b>${JOB_NAME[j]}</b></button>`).join('')}</div><p class="about">${JOB_ABOUT[on]}</p></div>`;
+/** @param {string} html @param {string} cls */
+function titlePage(html, cls = '') {
+  app().replaceChildren(node(`<section class="title ${cls}">${uiImg(UI_ART.grove, 'grove')}<h1>원소의 결투</h1>${html}</section>`));
+  for (const j of JOBS) { const box = document.querySelector(`[data-job="${j}"] .art`); if (box) setArt(/** @type {HTMLElement} */ (box), FACE[j]); }
+}
+/** @param {Level} level */
+const startHint = (level) => `인공지능 상대 · ${LEVEL_NAME[level]}`;
+
+/** friend: 친구 대전 단추. 서버가 없으면 숨기고, 하던 방이 있으면 돌아가는 단추가 된다 @param {{pick: Pick, resume: boolean, friend: 'none'|'new'|'back'}} o */
+export function showTitle({ pick, resume, friend }) {
+  titlePage(`
+    <div class="pick"><h2>난이도</h2><div class="levels">${LEVELS.map((l) => `<button class="btn${l === pick.level ? ' on' : ''}" data-level="${l}" aria-pressed="${l === pick.level}">${LEVEL_NAME[l]}</button>`).join('')}</div></div>
+    ${jobPicker(pick.job)}
+    <div class="go"><button class="btn main" data-do="start">결투 시작<small>${startHint(pick.level)}</small></button>
+      ${resume ? '<button class="btn" data-do="resume">이어하기</button>' : ''}
+      ${friend === 'none' ? '' : `<button class="btn" data-do="friend">${friend === 'back' ? '친구 방으로' : '친구와 결투'}</button>`}</div>
+    <div class="extra"><button class="btn" data-do="rules">하는 법</button>${soundButtons()}</div>`);
+}
+/** 고른 것만 바꿔 그린다. 다시 그리면 그림이 깜빡인다 @param {Pick} pick */
+export function markPick(pick) {
+  document.querySelectorAll('[data-level], [data-job]').forEach((x) => {
+    const { level, job } = /** @type {HTMLElement} */ (x).dataset;
+    const on = level ? level === pick.level : job === pick.job;
+    x.classList.toggle('on', on);
+    x.setAttribute('aria-pressed', String(on));
+  });
+  put($(app(), '.about'), JOB_ABOUT[pick.job]);
+  const start = /** @type {HTMLElement|null} */ (document.querySelector('[data-do="start"]'));
+  if (start) { delete start.dataset.sure; put($(start, 'small'), startHint(pick.level)); }
+}
+/** 초대 주소로 들어온 사람의 첫 화면 @param {Job} job */
+export function showInvite(job) {
+  titlePage(`<p>친구가 결투를 신청했습니다.<br>직업을 고르고 들어가세요</p>${jobPicker(job)}
+    <div class="go"><button class="btn main" data-do="join">결투 받아들이기</button><button class="btn" data-do="decline">처음 화면으로</button></div>
+    <div class="extra"><button class="btn" data-do="rules">하는 법</button>${soundButtons()}</div>`);
+}
+/** 친구를 기다리는 화면. url이 없으면 아직 연결하는 중이다 @param {string} [url] */
+export function showWait(url) {
+  titlePage(url ? `<p role="status">방을 만들었습니다.<br>아래 초대 주소를 친구에게 보내 주세요</p>
+    <input class="link" readonly aria-label="초대 주소" value="${url}">
+    <div class="go"><button class="btn main" data-do="share">초대 보내기</button><button class="btn" data-do="copy">주소 복사</button></div>
+    <p class="about">친구가 들어오면 바로 시작합니다.<br>다른 앱에 다녀와도 방은 남아 있습니다</p>
+    <div class="extra"><button class="btn" data-do="cancel-room">방 없애기</button></div>`
+    : `<p role="status">친구 방에 연결하고 있습니다</p><div class="extra"><button class="btn" data-do="title">처음 화면으로</button></div>`, 'wait');
+}
+/** 방에 들어가지 못한 까닭 @param {string} text */
+export function showNotice(text) { overlay('notice', `<div class="sheet"><h2>친구와 결투</h2><p role="alert">${text}</p><button class="btn main" data-do="close-notice">확인</button></div>`); }
+/** 단추 글자를 잠깐 바꾼다 @param {string} what @param {string} text */
+export function flashButton(what, text) {
+  const b = /** @type {HTMLElement|null} */ (document.querySelector(`[data-do="${what}"]`));
+  if (!b) return;
+  const old = b.dataset.old ??= b.textContent ?? '';
+  b.textContent = text;
+  setTimeout(() => { b.textContent = old; }, 1500);
 }
 
 /** 하던 판이 있으면 새 판을 시작하기 전에 한 번 더 묻는다 @param {HTMLElement} button */
@@ -75,11 +120,12 @@ export function askNewGame(button) {
 const slotsHtml = (side) => `<div class="slots" data-side="${side}">${Array.from({ length: SLOTS }, (_, i) =>
   `<button class="slot" data-side="${side}" data-slot="${i}"><div class="art"></div><div class="badges"></div><div class="nums"></div></button>`).join('')}</div>`;
 
-/** 결투 화면의 뼈대를 한 번 만들고, 이후에는 renderBattle이 값만 바꾼다. */
-export function buildBattle() {
+/** 결투 화면의 뼈대를 한 번 만들고, 이후에는 renderBattle이 값만 바꾼다. @param {State} s */
+export function buildBattle(s) {
+  const [mine, foe] = s.sides.map((x) => SCHOOL[x.job]);
   app().replaceChildren(node(`<section class="battle">
     <header class="mage foe" data-mage="1">${uiImg(UI_ART.foe, 'face')}
-      <div class="who"><div class="hp"><b></b><div class="bar"><i></i></div></div><div class="chips">${ELEMENTS.map((e) => `<span data-mana="${e}">${elementIcon(e)}<em style="font-style:normal"></em></span>`).join('')}</div></div>
+      <div class="who"><div class="hp"><b></b><div class="bar"><i></i></div><small>${JOB_NAME[s.sides[1].job]}</small></div><div class="chips">${foe.map((e) => `<span data-mana="${e}">${elementIcon(e)}<em style="font-style:normal"></em></span>`).join('')}</div></div>
       <button class="menu" data-do="menu" aria-label="메뉴"><i></i><i></i><i></i></button></header>
     ${slotsHtml(1)}
     <div class="info" role="status"><b></b><span></span></div>
@@ -87,7 +133,7 @@ export function buildBattle() {
     <div class="mage me" data-mage="0">${uiImg(UI_ART.player, 'face')}
       <div class="who"><div class="hp"><b></b><div class="bar"><i></i></div></div></div>
       <button class="btn act" data-do="act"></button></div>
-    <nav class="tabs">${ELEMENTS.map((e) => `<button class="tab" data-tab="${e}" data-el="${e}">${elementIcon(e)}<div><small>${ELEMENT_NAME[e]}</small><b></b></div></button>`).join('')}</nav>
+    <nav class="tabs">${mine.map((e) => `<button class="tab" data-tab="${e}" data-el="${e}">${elementIcon(e)}<div><small>${ELEMENT_NAME[e]}</small><b></b></div></button>`).join('')}</nav>
     <div class="hand">${'<button class="card"><div class="pic"><div class="art"></div><b class="cost"></b></div><div class="name"></div><div class="foot"></div></button>'.repeat(4)}</div>
   </section>`));
 }
@@ -137,7 +183,7 @@ export function renderBattle(s, v) {
     const hp = Math.max(0, own.hp);
     put($(mage, '.hp b'), `${hp}/${START_HP}`);
     $(mage, '.bar i').style.width = (hp / START_HP) * 100 + '%';
-    mage.setAttribute('aria-label', `${side === ME ? MY_NAME : FOE_NAME} 생명력 ${hp}`);
+    mage.setAttribute('aria-label', `${side === ME ? '나' : '상대'}, ${JOB_NAME[own.job]}, 생명력 ${hp}`);
     for (let i = 0; i < SLOTS; i++) {
       const el = $(root, `.slot[data-side="${side}"][data-slot="${i}"]`);
       const c = own.slots[i];
@@ -162,8 +208,9 @@ export function renderBattle(s, v) {
       el.setAttribute('aria-label', [where, card.name, `공격력 ${power}`, `생명력 ${c.hp}`, ...status.map((x) => x.full)].join(', '));
     }
   }
-  for (const e of ELEMENTS) {
-    put($(root, `[data-mana="${e}"] em`), String(s.sides[other(ME)].mana[e]));
+  const foe = s.sides[other(ME)];
+  for (const e of SCHOOL[foe.job]) put($(root, `[data-mana="${e}"] em`), String(foe.mana[e]));
+  for (const e of SCHOOL[s.sides[ME].job]) {
     const tab = $(root, `[data-tab="${e}"]`);
     put($(tab, 'b'), String(s.sides[ME].mana[e]));
     tab.classList.toggle('on', v.tab === e);
@@ -212,7 +259,7 @@ function overlay(cls, html) {
 export function closeOverlay(cls) { document.querySelectorAll(cls ? '.over.' + cls : '.over').forEach((x) => x.remove()); }
 
 /** 사람이 연 창(설명, 메뉴, 하는 법)이 떠 있는가 */
-export const sheetOpen = () => document.querySelector('.over.detail, .over.pause, .over.rules') !== null;
+export const sheetOpen = () => document.querySelector('.over.detail, .over.pause, .over.rules, .over.notice') !== null;
 
 /** @param {string} id @param {string} attack @param {string} life */
 const cardMeta = (id, attack, life) => {
@@ -241,22 +288,35 @@ export function showPlayed(id) {
     <ul>${fullText(c).map((t) => `<li>${t}</li>`).join('')}</ul></div>`);
   setArt($(el, '.art'), id);
 }
-/** @param {State} s @param {Level} level @param {number} seed */
-export function showResult(s, level, seed) {
+/** 결과 창. 친구 대전이면 level과 seed 대신 null을 준다 @param {State} s @param {{level: Level, seed: number}|null} ai */
+export function showResult(s, ai) {
   const w = s.result?.winner;
+  const why = s.result?.reason;
   playSound(w === null ? 'draw' : w === ME ? 'win' : 'lose');
   overlay('end', `<div class="sheet"><h2 class="result">${w === null ? '무승부' : w === ME ? '승리!' : '패배'}</h2>
-    <p>${s.result?.reason === 'limit' ? '100턴이 지나 남은 생명력으로 판정했습니다' : w === ME ? '상대의 생명력이 다했습니다' : '내 생명력이 다했습니다'}</p>
-    <div class="meta"><span>난이도 ${LEVEL_NAME[level]}</span><span>${s.turn}턴</span><span>판 번호 ${seed}</span></div>
-    <button class="btn main" data-do="again">재대결</button><button class="btn" data-do="title">난이도 바꾸기</button></div>`);
+    <p>${why === 'limit' ? '100턴이 지나 남은 생명력으로 판정했습니다' : why === 'left' ? (w === ME ? '친구가 기권했습니다' : '기권했습니다') : w === null ? '둘 다 동시에 쓰러졌습니다' : w === ME ? '상대의 생명력이 다했습니다' : '내 생명력이 다했습니다'}</p>
+    <div class="meta"><span>${JOB_NAME[s.sides[ME].job]} 대 ${JOB_NAME[s.sides[1].job]}</span><span>${ai ? '난이도 ' + LEVEL_NAME[ai.level] : '친구와 결투'}</span><span>${s.turn}턴</span>${ai ? `<span>판 번호 ${ai.seed}</span>` : ''}</div>
+    ${ai ? '' : '<p class="again" role="status"></p>'}
+    <button class="btn main" data-do="again">재대결</button><button class="btn" data-do="${ai ? 'title' : 'leave'}">${ai ? '난이도와 직업 바꾸기' : '처음 화면으로'}</button></div>`);
 }
-export function showMenu() {
-  overlay('pause', `<div class="sheet"><h2>메뉴</h2><button class="btn main" data-do="close">계속하기</button><button class="btn" data-do="rules">하는 법</button><div class="pair">${soundButtons()}</div><button class="btn" data-do="title">처음 화면으로</button></div>`);
+/** 재대결에 대한 두 사람의 뜻을 보인다 @param {{mine: boolean, foe: boolean, left: boolean, peer: boolean, up: boolean}} o */
+export function markRematch({ mine, foe, left, peer, up }) {
+  const end = document.querySelector('.over.end');
+  if (!end) return;
+  put($(end, '.again'), left ? '친구가 방을 나갔습니다' : !up ? '연결이 끊겨 다시 잇고 있습니다' : mine ? '친구의 답을 기다리고 있습니다' : foe ? '친구가 재대결을 원합니다' : peer ? '' : '친구의 연결이 끊겼습니다');
+  $(end, '[data-do="again"]').style.display = left || mine ? 'none' : '';
 }
+/** @param {boolean} [friend] 친구 대전이면 기권 단추가 붙는다 */
+export function showMenu(friend = false) {
+  overlay('pause', `<div class="sheet"><h2>메뉴</h2><button class="btn main" data-do="close">계속하기</button><button class="btn" data-do="rules">하는 법</button><div class="pair">${soundButtons()}</div><button class="btn" data-do="title">처음 화면으로</button>${friend ? '<button class="btn" data-do="give-up">기권하기</button>' : ''}</div>`);
+}
+/** 되돌릴 수 없는 일은 한 번 더 묻는다 @param {HTMLElement} button @param {string} text */
+export function askAgain(button, text) { button.dataset.sure = '1'; button.classList.add('warn'); put(button, text); }
 export function showRules() {
   overlay('rules', `<div class="sheet"><h2>하는 법</h2><ul class="rules">
     <li>상대의 생명력 60을 먼저 0으로 만들면 이깁니다.</li>
-    <li>불, 물, 바람, 땅, 달 마나가 내 턴마다 1씩 늘어납니다.</li>
+    <li>불, 물, 바람, 땅과 내 직업의 마나가 내 턴마다 1씩 늘어납니다.</li>
+    <li>카드 스무 장은 판마다 무작위로 나뉩니다.</li>
     <li>한 턴에 카드를 한 장 씁니다. 쓴 카드도 마나가 있으면 다음 턴에 또 쓸 수 있습니다.</li>
     <li>소환수는 내 빈 칸에 놓고, 다음 내 턴부터 자동으로 공격합니다.</li>
     <li>맞은편에 소환수가 있으면 그 소환수를, 비어 있으면 상대 마법사를 때립니다.</li>

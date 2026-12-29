@@ -8,6 +8,9 @@ export const LOOK = {
   wind: { dark: '#0d332f', main: '#8ee8cf', glyph: 'M22 42h38a9 9 0 1 0-9-9h6a3 3 0 1 1 3 3H22zm0 10h50a9 9 0 1 1-9 9h6a3 3 0 1 0 3-3H22zm0 10h28a8 8 0 1 1-8 8h6a2 2 0 1 0 2-2H22z' },
   earth: { dark: '#26300f', main: '#c3d66b', glyph: 'M18 72 42 30l11 18 7-10 22 34z' },
   moon: { dark: '#231a45', main: '#c9b6ff', glyph: 'M58 22a29 29 0 1 0 20 42A25 25 0 0 1 58 22z' },
+  flower: { dark: '#3a1229', main: '#ff9ecb', glyph: 'M50 42a13 13 0 1 1 11 6 13 13 0 1 1-4 14 13 13 0 1 1-14 0 13 13 0 1 1-4-14 13 13 0 1 1 11-6z' },
+  song: { dark: '#33260a', main: '#ffd76a', glyph: 'M42 24l32-7v43a11 9 0 1 1-6-8V33l-20 4v31a11 9 0 1 1-6-8z' },
+  star: { dark: '#101c46', main: '#9db8ff', glyph: 'M50 18l9 22 24 2-18 16 6 24-21-13-21 13 6-24-18-16 24-2z' },
 };
 
 /** @param {Element} e */

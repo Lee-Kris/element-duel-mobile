@@ -1,4 +1,4 @@
-import { ELEMENTS, SLOTS } from '../engine/cards.js';
+import { SCHOOL, SLOTS } from '../engine/cards.js';
 import { armorOf, attackPower } from '../engine/combat.js';
 import { other } from '../engine/effects.js';
 /** @import {State, SideIndex} from '../engine/types.js' */
@@ -10,7 +10,7 @@ function sideValue(s, side) {
   const foe = other(side);
   const own = s.sides[side];
   let v = own.hp;
-  for (const e of ELEMENTS) v += Math.min(own.mana[e], 10) * WEIGHTS.mana;
+  for (const e of SCHOOL[own.job]) v += Math.min(own.mana[e], 10) * WEIGHTS.mana;
   for (let i = 0; i < SLOTS; i++) {
     const c = own.slots[i];
     if (!c) continue;

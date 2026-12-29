@@ -1,14 +1,14 @@
-import { ELEMENTS, FATIGUE_TURN, HANDICAP, LAST_TURN, SLOTS, START_HP, START_MANA, cardOf, chosenTarget } from './cards.js';
+import { FATIGUE_TURN, HANDICAP, LAST_TURN, SCHOOL, SLOTS, START_HP, START_MANA, cardOf, chosenTarget } from './cards.js';
 import { attackPower, isReady } from './combat.js';
 import { dealHand } from './deal.js';
 import { applyEffect, damageCreature, damageMage, other, settle } from './effects.js';
 import { makeRng } from './rng.js';
-/** @import {State, Side, SideIndex, Action, PlayAction, Reason, GameEvent, Mana, Creature} from './types.js' */
+/** @import {State, Side, SideIndex, Action, PlayAction, Reason, GameEvent, Job, Mana} from './types.js' */
 /** @typedef {{state: State, events: GameEvent[]}} Step */
 
 /** @param {Side} s @returns {Side} */
 const cloneSide = (s) => ({
-  hp: s.hp, mana: { ...s.mana }, hand: s.hand, seen: s.seen, fatigue: s.fatigue,
+  job: s.job, hp: s.hp, mana: { ...s.mana }, hand: s.hand, seen: s.seen, fatigue: s.fatigue,
   slots: s.slots.map((c) => (c ? { ...c } : null)),
 });
 /** hand와 seen은 제자리에서 고치지 않으므로 공유해도 된다. @param {State} s @returns {State} */
@@ -16,18 +16,18 @@ export const cloneState = (s) => ({ ...s, sides: [cloneSide(s.sides[0]), cloneSi
 
 /**
  * 배분만 끝난 1턴 시작 직전 상태. 부르는 쪽이 startTurn을 한 번 실행한다.
- * @param {{seed: number, handicap?: Mana, hands?: [string[], string[]]}} opt
+ * @param {{seed: number, handicap?: Mana, hands?: [string[], string[]], jobs?: [Job, Job]}} opt
  * @returns {State}
  */
-export function newGame({ seed, handicap = HANDICAP, hands }) {
+export function newGame({ seed, handicap = HANDICAP, hands, jobs = ['moon', 'moon'] }) {
   const rng = makeRng(seed);
   const active = /** @type {SideIndex} */ (rng.int(2));
-  const dealt = [dealHand(rng), dealHand(rng)];
+  const dealt = [dealHand(rng, jobs[0]), dealHand(rng, jobs[1])];
   /** @param {SideIndex} i @returns {Side} */
   const side = (i) => {
-    const mana = { ...START_MANA };
-    if (i !== active) for (const e of ELEMENTS) mana[e] += handicap[e];
-    return { hp: START_HP, mana, hand: (hands ?? dealt)[i], seen: [], fatigue: 0, slots: Array(SLOTS).fill(null) };
+    const mana = /** @type {Mana} */ ({});
+    for (const e of SCHOOL[jobs[i]]) mana[e] = START_MANA[e] + (i === active ? 0 : handicap[e]);
+    return { job: jobs[i], hp: START_HP, mana, hand: (hands ?? dealt)[i], seen: [], fatigue: 0, slots: Array(SLOTS).fill(null) };
   };
   return { v: 1, turn: 1, active, phase: 'start', nextUid: 1, seed, rng: rng.state, sides: [side(0), side(1)], result: null };
 }
@@ -50,8 +50,8 @@ export function startTurn(state, quiet = false) {
   const own = s.sides[me];
   s.phase = 'action';
   emit({ type: 'turnStart', side: me });
-  for (const e of ELEMENTS) own.mana[e] += 1;
-  emit({ type: 'mana', side: me, slot: null, source: 'income', elements: ELEMENTS, amount: 1 });
+  for (const e of SCHOOL[own.job]) own.mana[e] += 1;
+  emit({ type: 'mana', side: me, slot: null, source: 'income', elements: SCHOOL[own.job], amount: 1 });
   if (s.turn >= FATIGUE_TURN) {
     own.fatigue += 1;
     emit({ type: 'fatigue', side: me, amount: own.fatigue });

@@ -19,7 +19,7 @@ export function listen(on) {
   document.addEventListener('pointermove', (e) => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > MOVE) cancel(); });
   document.addEventListener('pointerup', cancel);
   document.addEventListener('pointercancel', cancel);
-  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('contextmenu', (e) => { if (!/** @type {Element} */ (e.target).closest('.link')) e.preventDefault(); });
   document.addEventListener('click', (e) => {
     if (held) { held = false; e.preventDefault(); return; }
     on.any();

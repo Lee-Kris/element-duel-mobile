@@ -75,6 +75,7 @@ function targetsOf(s, me, e, ctx) {
     case 'selfMage': return [{ side: me, slot: null }];
     case 'allEnemies': return pick(foe, () => true);
     case 'allAllies': return pick(me, () => true);
+    case 'self': return pick(me, (_, i) => i === ctx.slot);
     case 'otherAllies': return pick(me, (_, i) => i !== ctx.slot);
     case 'oppositeEnemy': return pick(foe, (_, i) => i === ctx.slot);
     // 앞 효과로 죽었거나 사라진 대상은 uid가 맞지 않아 자연히 빠진다.
