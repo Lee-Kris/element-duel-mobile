@@ -25,6 +25,14 @@ const stun = (target) => ({ when: 'onPlay', op: 'stun', target });
 const buff = (target, amount) => ({ when: 'onPlay', op: 'buffAttack', target, amount });
 /** @param {Element[]} elements @param {number} amount @returns {Effect} */
 const mana = (elements, amount) => ({ when: 'onPlay', op: 'mana', target: 'selfMage', elements, amount });
+/** 남은 마나에 비례 @param {Element} element @param {1|0.5} coef @param {number} add @returns {Amount} */
+const perMana = (element, coef, add) => ({ mana: element, coef, add });
+/** 내 소환수 수에 비례 @param {number} allies @param {number} add @returns {Amount} */
+const perAlly = (allies, add) => ({ allies, add });
+/** 무방비한 적에게 두 배 @param {Effect} effect @returns {Effect} */
+const ambush = (effect) => ({ ...effect, ambush: true });
+/** @param {Target} target @param {number} amount @returns {Effect} */
+const maxLife = (target, amount) => ({ when: 'onPlay', op: 'maxLife', target, amount });
 /** @param {Effect} effect @returns {Effect} */
 const eachTurn = (effect) => ({ ...effect, when: 'onTurnStart' });
 
@@ -79,40 +87,40 @@ export const CARDS = [
   creature('earth', 8, '수호석 호랑이', 7, 46, { armor: 2 }),
 
   creature('moon', 1, '그림자 고양이', 2, 6, { swift: true }),
-  creature('moon', 2, '달맞이 나방', 2, 10, { effects: [eachTurn(mana(['moon'], 1))] }),
+  creature('moon', 2, '달맞이 나방', 2, 8, { effects: [stun('oppositeEnemy')] }),
   spell('moon', 3, '별샘의 광휘', heal('selfMage', 7), mana(['fire', 'water', 'wind', 'earth'], 2)),
-  creature('moon', 4, '거울 나비', 3, 14, { adjacentAttack: 2 }),
-  creature('moon', 5, '꿈먹는 맥', 4, 20, { effects: [eachTurn(dmg('oppositeEnemy', 3))] }),
-  spell('moon', 6, '월식의 일격', dmg('chosenEnemy', 14), heal('selfMage', 5)),
-  creature('moon', 7, '보름달 늑대', 8, 28, { effects: [buff('otherAllies', 1)] }),
-  spell('moon', 8, '그믐의 장막', dmg('allEnemies', 6), stun('allEnemies')),
+  creature('moon', 4, '거울 나비', 5, 17, { ambush: true }),
+  creature('moon', 5, '꿈먹는 맥', 4, 23, { effects: [eachTurn(dmg('oppositeEnemy', 3))] }),
+  spell('moon', 6, '월식의 일격', ambush(dmg('chosenEnemy', 13)), heal('selfMage', 5)),
+  creature('moon', 7, '보름달 늑대', 9, 32, { ambush: true }),
+  spell('moon', 8, '그믐의 장막', dmg('allEnemies', 7), stun('allEnemies')),
 
   creature('flower', 1, '새싹 요정', 2, 8, { effects: [eachTurn(buff('self', 1))] }),
-  spell('flower', 2, '꽃가루 바람', heal('selfMage', 6), heal('allAllies', 4)),
-  creature('flower', 3, '꿀벌 정찰병', 4, 11, { swift: true }),
-  creature('flower', 4, '장미 고슴도치', 4, 13, { armor: 2 }),
+  spell('flower', 2, '꽃가루 바람', heal('selfMage', 4), maxLife('allAllies', 3)),
+  creature('flower', 3, '꿀벌 정찰병', 3, 11, { effects: [eachTurn(buff('neighbors', 1))] }),
+  creature('flower', 4, '장미 고슴도치', 3, 13, { armor: 2, effects: [eachTurn(heal('self', 2))] }),
   spell('flower', 5, '봄비의 축복', heal('allAllies', 5), buff('allAllies', 2)),
-  creature('flower', 6, '해바라기 거인', 4, 28, { effects: [eachTurn(buff('self', 2))] }),
+  creature('flower', 6, '해바라기 거인', 3, 27, { effects: [eachTurn(buff('self', 2))] }),
   spell('flower', 7, '만개의 폭풍', dmg('allEnemies', 7), heal('selfMage', 5)),
-  creature('flower', 8, '천년 벚나무 수호자', 7, 38, { effects: [eachTurn(heal('allAllies', 3))] }),
+  creature('flower', 8, '천년 벚나무 수호자', 7, 39, { effects: [eachTurn(heal('allAllies', 3))] }),
 
-  creature('song', 1, '귀뚜라미 연주자', 3, 7),
+  creature('song', 1, '귀뚜라미 연주자', 2, 7, { adjacentAttack: 1 }),
   spell('song', 2, '첫 북소리', buff('allAllies', 1)),
   creature('song', 3, '은방울 종달새', 2, 11, { adjacentAttack: 2 }),
-  spell('song', 4, '깊은 자장가', dmg('chosenEnemy', 8), stun('chosenEnemy')),
-  creature('song', 5, '하프 두루미', 4, 18, { effects: [eachTurn(heal('allAllies', 2))] }),
-  creature('song', 6, '천둥북 코뿔소', 5, 22, { effects: [dmg('allEnemies', 3)] }),
+  spell('song', 4, '깊은 자장가', dmg('chosenEnemy', perAlly(2, 4)), stun('chosenEnemy')),
+  creature('song', 5, '하프 두루미', 4, 19, { effects: [eachTurn(heal('selfMage', perAlly(1, 0)))] }),
+  creature('song', 6, '천둥북 코뿔소', 4, 19, { effects: [dmg('allEnemies', perAlly(1, 0))] }),
   spell('song', 7, '끝없는 합창', buff('allAllies', 3)),
-  creature('song', 8, '숲의 지휘자', 6, 30, { effects: [buff('otherAllies', 1), stun('allEnemies')] }),
+  creature('song', 8, '숲의 지휘자', 5, 28, { effects: [buff('otherAllies', 1), stun('allEnemies')] }),
 
   creature('star', 1, '별가루 다람쥐', 2, 8, { effects: [eachTurn(mana(['star'], 1))] }),
   spell('star', 2, '길잡이 별', mana(['star'], 3), mana(BASICS, 1)),
-  creature('star', 3, '나침반 거북', 4, 17),
-  spell('star', 4, '별그물', dmg('chosenEnemy', 9), stun('chosenEnemy')),
-  creature('star', 5, '은하수 가오리', 4, 21, { effects: [eachTurn(dmg('enemyMage', 3))] }),
-  creature('star', 6, '혜성 토끼', 7, 19, { swift: true }),
+  creature('star', 3, '나침반 거북', 4, 15, { effects: [mana(['star'], 2)] }),
+  spell('star', 4, '별그물', dmg('chosenEnemy', perMana('star', 1, 7))),
+  creature('star', 5, '은하수 가오리', 4, 22, { effects: [eachTurn(dmg('enemyMage', perMana('star', 0.5, 1)))] }),
+  creature('star', 6, '혜성 토끼', 7, 18, { swift: true }),
   spell('star', 7, '떨어지는 별', dmg('enemyMage', { mana: 'star', coef: 1, add: 10 })),
-  creature('star', 8, '별자리 용', 0, 40, { attackFromMana: true }),
+  creature('star', 8, '별자리 용', 0, 40, { attackFromMana: true, effects: [eachTurn(mana(['star'], 2))] }),
 ];
 
 /** @type {Map<string, Card>} */

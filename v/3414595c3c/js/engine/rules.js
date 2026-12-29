@@ -1,5 +1,5 @@
 import { FATIGUE_TURN, HANDICAP, LAST_TURN, SCHOOL, SLOTS, START_HP, START_MANA, cardOf, chosenTarget } from './cards.js';
-import { attackPower, isReady } from './combat.js';
+import { attackPower, isExposed, isReady } from './combat.js';
 import { dealHand } from './deal.js';
 import { applyEffect, damageCreature, damageMage, other, settle } from './effects.js';
 import { makeRng } from './rng.js';
@@ -161,9 +161,10 @@ function combat(s, emit) {
       emit({ type: 'stunEnd', side: me, slot: i });
       continue;
     }
-    const power = attackPower(s, me, i);
+    const facing = s.sides[foe].slots[i];
+    const blocked = !!facing;
+    const power = attackPower(s, me, i) * (facing && cardOf(c.card).ambush && isExposed(s, facing) ? 2 : 1);
     if (power <= 0) continue;
-    const blocked = !!s.sides[foe].slots[i];
     emit({ type: 'attack', side: me, slot: i, amount: power, to: blocked ? { side: foe, slot: i } : { side: foe, slot: null } });
     if (blocked) damageCreature(s, foe, i, power, emit);
     else damageMage(s, foe, power, emit);

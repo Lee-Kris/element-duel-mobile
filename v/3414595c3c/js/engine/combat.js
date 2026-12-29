@@ -22,5 +22,8 @@ export function adjacentBonus(s, side, slot) {
 /** @param {Creature} c */
 export const armorOf = (c) => cardOf(c.card).armor ?? 0;
 
+/** 무방비: 기절했거나 바로 전 턴에 소환되어 기습에 두 배로 다친다 @param {State} s @param {Creature} c */
+export const isExposed = (s, c) => c.stunned || c.summonedTurn === s.turn - 1;
+
 /** 이번 전투에서 공격 순서가 오는가(기절은 따로 본다) @param {State} s @param {Creature} c */
 export const isReady = (s, c) => c.summonedTurn !== s.turn || !!cardOf(c.card).swift;

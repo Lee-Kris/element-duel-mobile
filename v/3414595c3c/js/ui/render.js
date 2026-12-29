@@ -1,12 +1,12 @@
 import { JOBS, SCHOOL, SLOTS, START_HP, cardOf, chosenTarget } from '../engine/cards.js';
-import { adjacentBonus, armorOf, attackPower, isReady } from '../engine/combat.js';
+import { adjacentBonus, armorOf, attackPower, isExposed, isReady } from '../engine/combat.js';
 import { other } from '../engine/effects.js';
 import { checkAction } from '../engine/rules.js';
 import { CARD_ART, UI_ART } from './art-manifest.js';
 import { elementIcon, emblem } from './emblem.js';
 import { LEVELS } from './save.js';
 import { channelOn, playSound } from './sound.js';
-import { ELEMENT_NAME, JOB_ABOUT, JOB_NAME, LEVEL_NAME, fullText } from './text.js';
+import { isAmbush, ELEMENT_NAME, JOB_ABOUT, JOB_NAME, LEVEL_NAME, fullText } from './text.js';
 /** @import {Element, Job, SideIndex, State, GameEvent} from '../engine/types.js' */
 /** @import {Level} from '../ai/choose.js' */
 /** @import {Channel, Pick} from './save.js' */
@@ -150,12 +150,16 @@ export const isInstant = (id) => !!id && cardOf(id).kind === 'spell' && chosenTa
 
 const SHIELD = '<svg viewBox="0 0 20 22" aria-hidden="true"><path d="M10 1l8 3v6c0 5-3.400 9-8 11-4.600-2-8-6-8-11V4z" fill="currentColor"/></svg>';
 
+/** 이번 차례에 기습이 나올 수 있는가. 상대 손패는 모르므로 직업으로 본다 @param {State} s */
+const mayAmbush = (s) => (s.active === ME ? s.sides[ME].hand.some((id) => isAmbush(cardOf(id))) : s.sides[s.active].job === 'moon');
+
 /** @param {State} s @param {SideIndex} side @param {number} slot @returns {{cls: string, short: string, full: string}[]} */
 export function statusOf(s, side, slot) {
   const c = s.sides[side].slots[slot];
   if (!c) return [];
   const out = [];
   if (c.stunned) out.push({ cls: 'stun', short: '기절', full: '기절: 다음 공격을 한 번 쉽니다' });
+  else if (side !== s.active && isExposed(s, c) && mayAmbush(s)) out.push({ cls: 'open', short: '빈틈', full: '빈틈: 방금 소환되어 기습에 두 배로 다칩니다' });
   if (side === s.active && !isReady(s, c)) out.push({ cls: 'wait', short: '대기', full: '대기: 다음 내 턴부터 공격합니다' });
   const armor = armorOf(c);
   if (armor) out.push({ cls: 'armor', short: SHIELD + armor, full: `보호 ${armor}: 받는 피해가 매번 ${armor} 줄어듭니다` });

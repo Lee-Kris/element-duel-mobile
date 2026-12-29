@@ -7,7 +7,7 @@ import { RULES } from '../engine/cards.js';
 /** @typedef {{send: (msg: object) => void, close: () => void}} Link */
 
 /** 친구 대전 서버 주소. 비어 있으면 친구 대전 단추가 보이지 않는다 */
-const PUBLIC = '';
+const PUBLIC = 'wss://element-duel.element-duel-mobile.workers.dev';
 /** PC에서 시험할 때는 같은 PC의 서버를 쓴다 */
 export const SERVER = location.hostname === '127.0.0.1' ? 'ws://127.0.0.1:8787' : PUBLIC;
 

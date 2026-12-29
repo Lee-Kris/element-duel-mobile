@@ -5,14 +5,15 @@
 /** @typedef {Basic|Job} Element */
 /** @typedef {0|1} SideIndex */
 /** 한쪽은 기본 네 속성과 자기 직업의 마나만 가진다 @typedef {Record<Element, number>} Mana */
-/** @typedef {number | {mana: Element, coef: 1|0.5, add: number}} Amount */
-/** @typedef {'chosenEnemy'|'chosenAlly'|'oppositeEnemy'|'allEnemies'|'allAllies'|'otherAllies'|'enemyMage'|'selfMage'|'self'} Target */
+/** 고정값, 지금 마나에 비례, 내 소환수 수(자신 포함)에 비례 @typedef {number | {mana: Element, coef: 1|0.5, add: number} | {allies: number, add: number}} Amount */
+/** @typedef {'chosenEnemy'|'chosenAlly'|'oppositeEnemy'|'allEnemies'|'allAllies'|'otherAllies'|'neighbors'|'enemyMage'|'selfMage'|'self'} Target */
 /**
  * @typedef {Object} Effect
  * @property {'onPlay'|'onTurnStart'} when
- * @property {'damage'|'heal'|'mana'|'buffAttack'|'stun'} op
+ * @property {'damage'|'heal'|'mana'|'buffAttack'|'maxLife'|'stun'} op
  * @property {Target} target
  * @property {Amount} [amount]
+ * @property {boolean} [ambush] 무방비한 적에게 피해 2배
  * @property {Element[]} [elements] mana 동작에서 늘어나는 속성
  */
 /**
@@ -28,6 +29,7 @@
  * @property {number} [armor]
  * @property {boolean} [swift]
  * @property {number} [adjacentAttack]
+ * @property {boolean} [ambush] 무방비한 적을 공격하면 피해 2배
  * @property {Effect[]} effects
  */
 /**
