@@ -1,12 +1,12 @@
 import { JOBS, SCHOOL, SLOTS, START_HP, cardOf, chosenTarget } from '../engine/cards.js';
-import { adjacentBonus, armorOf, attackPower, isReady } from '../engine/combat.js';
+import { adjacentBonus, armorOf, attackPower, isExposed, isReady } from '../engine/combat.js';
 import { other } from '../engine/effects.js';
 import { checkAction } from '../engine/rules.js';
 import { CARD_ART, UI_ART } from './art-manifest.js';
 import { elementIcon, emblem } from './emblem.js';
 import { LEVELS } from './save.js';
 import { channelOn, playSound } from './sound.js';
-import { ELEMENT_NAME, JOB_ABOUT, JOB_NAME, LEVEL_NAME, fullText } from './text.js';
+import { isAmbush, ELEMENT_NAME, JOB_ABOUT, JOB_NAME, LEVEL_NAME, fullText } from './text.js';
 /** @import {Element, Job, SideIndex, State, GameEvent} from '../engine/types.js' */
 /** @import {Level} from '../ai/choose.js' */
 /** @import {Channel, Pick} from './save.js' */
@@ -150,12 +150,16 @@ export const isInstant = (id) => !!id && cardOf(id).kind === 'spell' && chosenTa
 
 const SHIELD = '<svg viewBox="0 0 20 22" aria-hidden="true"><path d="M10 1l8 3v6c0 5-3.400 9-8 11-4.600-2-8-6-8-11V4z" fill="currentColor"/></svg>';
 
+/** 이번 차례에 기습이 나올 수 있는가. 상대 손패는 모르므로 직업으로 본다 @param {State} s */
+const mayAmbush = (s) => (s.active === ME ? s.sides[ME].hand.some((id) => isAmbush(cardOf(id))) : s.sides[s.active].job === 'moon');
+
 /** @param {State} s @param {SideIndex} side @param {number} slot @returns {{cls: string, short: string, full: string}[]} */
 export function statusOf(s, side, slot) {
   const c = s.sides[side].slots[slot];
   if (!c) return [];
   const out = [];
   if (c.stunned) out.push({ cls: 'stun', short: '기절', full: '기절: 다음 공격을 한 번 쉽니다' });
+  else if (side !== s.active && isExposed(s, c) && mayAmbush(s)) out.push({ cls: 'open', short: '빈틈', full: '빈틈: 방금 소환되어 기습에 두 배로 다칩니다' });
   if (side === s.active && !isReady(s, c)) out.push({ cls: 'wait', short: '대기', full: '대기: 다음 내 턴부터 공격합니다' });
   const armor = armorOf(c);
   if (armor) out.push({ cls: 'armor', short: SHIELD + armor, full: `보호 ${armor}: 받는 피해가 매번 ${armor} 줄어듭니다` });
@@ -181,8 +185,9 @@ export function renderBattle(s, v) {
     const own = s.sides[side];
     const mage = $(root, `[data-mage="${side}"]`);
     const hp = Math.max(0, own.hp);
-    put($(mage, '.hp b'), `${hp}/${START_HP}`);
-    $(mage, '.bar i').style.width = (hp / START_HP) * 100 + '%';
+    put($(mage, '.hp b'), String(hp));
+    $(mage, '.bar i').style.width = Math.min(1, hp / START_HP) * 100 + '%';
+    $(mage, '.hp').classList.toggle('beyond', hp > START_HP);
     mage.setAttribute('aria-label', `${side === ME ? '나' : '상대'}, ${JOB_NAME[own.job]}, 생명력 ${hp}`);
     for (let i = 0; i < SLOTS; i++) {
       const el = $(root, `.slot[data-side="${side}"][data-slot="${i}"]`);
@@ -314,9 +319,9 @@ export function showMenu(friend = false) {
 export function askAgain(button, text) { button.dataset.sure = '1'; button.classList.add('warn'); put(button, text); }
 export function showRules() {
   overlay('rules', `<div class="sheet"><h2>하는 법</h2><ul class="rules">
-    <li>상대의 생명력 60을 먼저 0으로 만들면 이깁니다.</li>
+    <li>상대의 생명력 60을 먼저 0으로 만들면 이깁니다. 내 생명력은 회복하면 60을 넘을 수 있습니다.</li>
     <li>불, 물, 바람, 땅과 내 직업의 마나가 내 턴마다 1씩 늘어납니다.</li>
-    <li>카드 스무 장은 판마다 무작위로 나뉩니다.</li>
+    <li>카드 스무 장은 판마다 무작위로 나뉩니다. 주문은 한 속성에 두 장까지입니다.</li>
     <li>한 턴에 카드를 한 장 씁니다. 쓴 카드도 마나가 있으면 다음 턴에 또 쓸 수 있습니다.</li>
     <li>소환수는 내 빈 칸에 놓고, 다음 내 턴부터 자동으로 공격합니다.</li>
     <li>맞은편에 소환수가 있으면 그 소환수를, 비어 있으면 상대 마법사를 때립니다.</li>
